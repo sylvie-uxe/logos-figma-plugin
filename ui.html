@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        font: 12px Inter, system-ui;
+        margin: 12px;
+      }
+      textarea,
+      input {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      textarea {
+        height: 140px;
+      }
+      button {
+        width: 100%;
+        padding: 8px 10px;
+      }
+      .sep {
+        border-top: 1px solid #eee;
+        margin: 10px 0;
+      }
+      .muted {
+        color: #666;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <div>
+      <div><b>Upload SVG file</b></div>
+      <input id="file" type="file" accept=".svg,image/svg+xml" />
+      <div class="muted">Most reliable.</div>
+
+      <div class="sep"></div>
+
+      <div><b>…or paste SVG text</b></div>
+      <textarea id="svg" placeholder="<svg …>…</svg>"></textarea>
+      <button id="import">Import → 64×64 asset</button>
+
+      <div class="muted" id="status"></div>
+    </div>
+
+    <script>
+      const fileEl = document.getElementById("file");
+      const svgEl = document.getElementById("svg");
+      const statusEl = document.getElementById("status");
+      const importBtn = document.getElementById("import");
+
+      function setStatus(s) {
+        statusEl.textContent = s || "";
+      }
+
+      fileEl.addEventListener("change", async () => {
+        const file = fileEl.files && fileEl.files[0];
+        if (!file) return;
+        try {
+          setStatus("Reading file…");
+          const text = await file.text();
+          if (!text.includes("<svg"))
+            throw new Error("File does not look like SVG.");
+          parent.postMessage(
+            {
+              pluginMessage: {
+                type: "IMPORT_SVG",
+                svgText: text,
+                name: file.name,
+              },
+            },
+            "*"
+          );
+          setStatus("Sent to Figma…");
+          fileEl.value = "";
+        } catch (e) {
+          setStatus(e.message || String(e));
+        }
+      });
+
+      importBtn.addEventListener("click", () => {
+        const text = (svgEl.value || "").trim();
+        if (!text) return setStatus("Paste SVG markup first.");
+        if (!text.includes("<svg"))
+          return setStatus("That doesn’t look like SVG markup.");
+        parent.postMessage(
+          { pluginMessage: { type: "IMPORT_SVG", svgText: text } },
+          "*"
+        );
+        setStatus("Sent to Figma…");
+      });
+
+      // Receive status updates from code.ts
+      onmessage = (event) => {
+        const msg = event.data && event.data.pluginMessage;
+        if (!msg) return;
+        if (msg.type === "STATUS") setStatus(msg.message);
+      };
+    </script>
+  </body>
+</html>
